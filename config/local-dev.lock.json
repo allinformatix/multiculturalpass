@@ -1,7 +1,7 @@
 {
   "modules_repository": "https://github.com/allinformatix/multiculturalpass-modules.git",
   "modules_series": "18.0",
-  "modules_commit": "28be0755038668166cbc9f1763a4a84de6377e7f",
+  "modules_commit": "44533fbe96dbe8db079b9ba7812cd88c87fac21f",
   "addons": [
     "allinformatix_branding",
     "mcp_branding",
