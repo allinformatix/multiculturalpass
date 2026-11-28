@@ -58,3 +58,10 @@ ist ein am 28.11.2026 geprüftes offizielles OCI-Indexmanifest mit amd64 und arm
 Die Umstellung des tatsächlich verwendeten Runtime-Digests wird separat am
 lokalen Pilot geprüft; diese Änderung ersetzt nicht stillschweigend das bisherige
 Deployment-Image.
+
+Die erste vollständige Linux-CI fand fehlende plattformspezifische `h1`-Hashes
+in den vorhandenen Provider-Lockdateien. `terraform providers lock` hat für die
+unveränderten Versionen Linux amd64 und macOS arm64 anhand signierter
+Herstellerpakete ergänzt. Alle bisherigen Hashes und Versionspins bleiben
+erhalten; die Prüfsummenprüfung bleibt aktiv. Die drei Umgebungen verwenden
+identische Providerconstraints und erhalten dieselbe ergänzte Lockdatei.
