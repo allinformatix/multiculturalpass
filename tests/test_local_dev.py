@@ -14,6 +14,19 @@ spec.loader.exec_module(dev)
 
 
 class LocalPilotTests(unittest.TestCase):
+    def test_first_initialization_creates_private_runtime_without_previous_config(self):
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = Path(folder) / 'fresh-runtime'
+            with patch.object(dev, 'RUNTIME', runtime), patch.object(
+                    dev, 'export_addons', return_value=runtime / 'addons'):
+                dev.init(Path('/synthetic/modules'))
+            cfg = json.loads((runtime / 'compose.json').read_text())
+            self.assertEqual(runtime.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(cfg['name'], dev.PROJECT)
+            self.assertTrue((runtime / 'admin-password').read_text() !=
+                            (runtime / 'postgres-password').read_text())
+            self.assertTrue((runtime / 'admin-password').read_text() not in json.dumps(cfg))
+
     def test_only_proxy_and_mail_viewer_publish_loopback_ports(self):
         lock = json.loads(dev.LOCK.read_text())
         cfg = dev.configuration(Path('/synthetic/runtime'), Path('/synthetic/addons'), lock)
@@ -63,6 +76,22 @@ class LocalPilotTests(unittest.TestCase):
             with patch.object(dev, 'RUNTIME', runtime), patch.object(dev, 'run') as run:
                 with self.assertRaisesRegex(SystemExit, 'separate migration'):
                     dev.upgrade(Path('/unused'))
+                run.assert_not_called()
+
+    def test_addon_selection_changes_are_never_silent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = Path(folder)
+            lock = json.loads(dev.LOCK.read_text())
+            previous = dict(lock, addons=lock['addons'][:-1])
+            (runtime / 'lock.json').write_text(json.dumps(previous))
+            with patch.object(dev, 'RUNTIME', runtime), patch.object(dev, 'run') as run:
+                with self.assertRaisesRegex(SystemExit, '--install-new-addons'):
+                    dev.upgrade(Path('/unused'))
+                run.assert_not_called()
+                previous['addons'] = lock['addons'] + ['synthetic_removed_addon']
+                (runtime / 'lock.json').write_text(json.dumps(previous))
+                with self.assertRaisesRegex(SystemExit, 'Removing addons'):
+                    dev.upgrade(Path('/unused'), allow_new_addons=True)
                 run.assert_not_called()
 
 

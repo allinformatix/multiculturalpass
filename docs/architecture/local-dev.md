@@ -38,9 +38,12 @@ python3 scripts/local_dev.py upgrade --modules-dir /absolute/path/to/multicultur
 ```
 
 Dieser schmale Updatepfad akzeptiert ausschließlich einen anderen Addon-Commit
-bei gleichen Images, gleicher Auswahl, gleichem Repository und Odoo 18.0. Er stoppt
+bei gleichen Images, gleichem Repository und Odoo 18.0. Zusätzliche Addons
+erfordern `--install-new-addons`; entfernte Addons werden immer abgewiesen. Er stoppt
 die Anwendung, sichert Datenbank plus Filestore mit alter Compose-/Lockdefinition
-unter `.runtime/local-dev/backups/`, führt natives `-u` aus und prüft den Neustart.
+unter `.runtime/local-dev/backups/`, führt natives `-u` (für neue Addons `-i`)
+aus und prüft den Neustart. Explizite Volume-Namen bleiben dabei erhalten, auch
+nach einem manuellen Restore.
 Ein fehlgeschlagenes Update blockiert automatische Neustarts über eine lokale
 Fehlermarkierung. Checkpoint und Fehler vor einem manuellen Eingriff prüfen;
 es gibt keine automatische Rückmigration von Daten. Ein isolierter Restore und
@@ -68,10 +71,16 @@ Major-Migrationen sind separate Abnahmeschritte, hier nicht pauschal zugesichert
 
 ## Umfang und Prüfung
 
-Installiert werden die beiden Branding-Addons mit ihren nativen Abhängigkeiten.
+Installiert werden die beiden Branding-Addons sowie die native Projektwebsite
+mit ihren Community-Abhängigkeiten für CRM, Shop, eLearning und Survey.
 Deutsch ist initial aktiv. Das Projektprofil setzt beim ersten Bootstrap die
 bestätigte weiß-lila Gestaltung und das Herzlogo; keine realen Firmendaten.
-Shop, Kursinhalte, Fachprozesse und OCA-Ergänzungen folgen in eigenen Tasks.
+Das einmalige, explizite Website-Profil setzt EUR, deutsche Navigation und native
+Portalregistrierung. Wiederholungen erhalten spätere Betreiberentscheidungen.
+Die Website ist unter `/start` erreichbar. Produkte, Lerninhalte und Prüfung
+bleiben bis zur fachlichen Freigabe unveröffentlicht beziehungsweise inaktiv.
+Zahlungsanbieter, fertige Kursmedien, Fachprozesse und passende OCA-Ergänzungen
+folgen in eigenen Tasks.
 
 `tests/test_local_dev.py` prüft Netz-/Porttrennung sowie die Erhaltung vorhandener
 Zugangsdaten, das Abweisen stiller Lockwechsel und den Ausschluss von Imagewechseln
