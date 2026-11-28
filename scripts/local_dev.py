@@ -18,6 +18,18 @@ RUNTIME = ROOT / '.runtime/local-dev'
 DATABASE = 'mcp_dev'
 PROJECT = 'mcp-local-dev'
 LOCK = ROOT / 'config/local-dev.lock.json'
+WEBSITE_SETUP = '''
+assert env.cr.dbname == 'mcp_dev'
+if env['ir.module.module'].search_count([('name', '=', 'mcp_website'), ('state', '=', 'installed')]):
+    from odoo.addons.mcp_website.setup import configure_website
+    website = env.ref('website.default_website')
+    marker = 'mcp.website.configured.%s' % website.id
+    if env['ir.config_parameter'].sudo().get_param(marker) != 'true':
+        env.company.currency_id = env.ref('base.EUR')
+        configure_website(env, website)
+        env.cr.commit()
+print('Optional website project setup checked; existing configuration preserved.')
+'''
 
 
 def run(args, **kwargs):
@@ -205,6 +217,7 @@ if params.get_param('mcp.dev.initialized') != 'true':
     env.cr.commit()
 print('DEV bootstrap checked; existing configuration and credentials preserved.')
 ''')
+    shell(WEBSITE_SETUP)
     compose('up', '-d', '--wait', '--wait-timeout', '180')
     verify()
 
@@ -227,14 +240,19 @@ def verify():
     print('Odoo health/login and Mailpit HTTP checks passed. Synthetic DEV only.')
 
 
-def upgrade(modules):
+def upgrade(modules, allow_new_addons=False):
     """Explicit same-image addon update, with stopped-app DB and filestore checkpoint."""
     lock = json.loads(LOCK.read_text())
     validate_lock(lock)
     previous = json.loads((RUNTIME / 'lock.json').read_text())
     if any(lock[key] != previous[key] for key in (
-            'images', 'addons', 'modules_series', 'modules_repository')):
-        raise SystemExit('Image, repository, addon selection or major changes need a separate migration.')
+            'images', 'modules_series', 'modules_repository')):
+        raise SystemExit('Image, repository or major changes need a separate migration.')
+    if set(previous['addons']) - set(lock['addons']):
+        raise SystemExit('Removing addons needs a separate migration.')
+    added = [name for name in lock['addons'] if name not in previous['addons']]
+    if added and not allow_new_addons:
+        raise SystemExit('New addons require explicit --install-new-addons approval by the operator.')
     if lock == previous:
         print('Already using the selected addon commit; no update performed.')
         return
@@ -254,12 +272,19 @@ def upgrade(modules):
             path.chmod(0o600)
             compose(*command, stdout=output)
     # The checkpoint retains the old source lock and compose definition. Never auto-rollback data.
-    (RUNTIME / 'compose.json').write_text(json.dumps(configuration(RUNTIME, addons, lock), indent=2) + '\n')
+    current_config = json.loads((RUNTIME / 'compose.json').read_text())
+    next_config = configuration(RUNTIME, addons, lock)
+    next_config['volumes'] = current_config['volumes']
+    (RUNTIME / 'compose.json').write_text(json.dumps(next_config, indent=2) + '\n')
     (RUNTIME / 'lock.json').write_text(json.dumps(lock, indent=2) + '\n')
     try:
-        compose('run', '--rm', '--no-deps', '-T', 'odoo', '-c', '/etc/odoo/odoo.conf',
-                '-d', DATABASE, '-u', ','.join(lock['addons']), '--without-demo=all',
-                '--stop-after-init', '--no-http')
+        command = ['run', '--rm', '--no-deps', '-T', 'odoo', '-c', '/etc/odoo/odoo.conf',
+                   '-d', DATABASE, '-u', ','.join(previous['addons']), '--without-demo=all',
+                   '--stop-after-init', '--no-http']
+        if added:
+            command += ['-i', ','.join(added)]
+        compose(*command)
+        shell(WEBSITE_SETUP)
         compose('up', '-d', '--wait', '--wait-timeout', '180')
         verify()
     except (subprocess.CalledProcessError, OSError, AssertionError) as error:
@@ -277,6 +302,8 @@ def main():
     parser.add_argument('command', choices=['init', 'up', 'stop', 'status', 'verify', 'upgrade'])
     parser.add_argument('--modules-dir', type=Path,
                         default=ROOT / '.runtime/multiculturalpass-modules')
+    parser.add_argument('--install-new-addons', action='store_true',
+                        help='Explicitly permit additions in the reviewed lock; never removals or image changes.')
     args = parser.parse_args()
     if args.command == 'init':
         init(args.modules_dir.resolve())
@@ -291,7 +318,7 @@ def main():
     if args.command == 'up':
         up()
     elif args.command == 'upgrade':
-        upgrade(args.modules_dir.resolve())
+        upgrade(args.modules_dir.resolve(), allow_new_addons=args.install_new_addons)
     elif args.command == 'stop':
         compose('stop')
     elif args.command == 'status':
