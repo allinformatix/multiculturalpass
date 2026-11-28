@@ -38,7 +38,7 @@ services:
 {% endif %}
   odoo:
     image: {{ odoo_image }}
-    user: "101:101"
+    user: "{{ application_odoo_uid }}:{{ application_odoo_gid }}"
     labels:
       ops.project: {{ slug }}
       ops.stage: {{ environment }}
@@ -46,11 +46,16 @@ services:
       ops.tenant: {{ tenant_id }}
       ops.component: odoo
     restart: unless-stopped
+    environment:
+      AIX_DEPLOYMENT_ENV: {{ environment }}
     # Bypass image entrypoint argument injection; configuration is authoritative.
     entrypoint: [/usr/bin/odoo]
     command: [-c, /etc/odoo/odoo.conf]
     depends_on:
       db: {condition: service_healthy}
+{% if environment != 'prd' %}
+      mailpit: {condition: service_started}
+{% endif %}
     ports:
       - 127.0.0.1:8069:8069
       - 127.0.0.1:8072:8072
@@ -58,7 +63,7 @@ services:
       - ./config/odoo.conf:/etc/odoo/odoo.conf:ro
       - ./data:/var/lib/odoo
       - ./addons:/mnt/extra-addons:ro
-    networks: [database, egress]
+    networks: [database, egress{% if environment != 'prd' %}, mail{% endif %}]
     mem_limit: 1100m
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
@@ -79,11 +84,28 @@ services:
 {% else %}
     logging: {driver: local, options: {max-size: 10m, max-file: '3'}}
 {% endif %}
+{% if environment != 'prd' %}
+  mailpit:
+    image: axllent/mailpit:v1.27.10@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: '500'
+      MP_DISABLE_VERSION_CHECK: 'true'
+    ports:
+      - 127.0.0.1:8025:8025
+    networks: [mail]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: {driver: local, options: {max-size: 10m, max-file: '3'}}
+{% endif %}
 volumes:
   postgres:
 networks:
   database: {internal: true}
   egress:
+{% if environment != 'prd' %}
+  mail: {internal: true}
+{% endif %}
 secrets:
   pg_admin_password:
     file: ./secrets/pg_admin_password
