@@ -14,6 +14,8 @@ config=json.loads((ROOT/'config/defaults.json').read_text())
 config['cloudflare_cidrs']=json.loads((ROOT/'config/cloudflare-ips.json').read_text())
 config['alloy_version']=json.loads((ROOT/'config/tools.json').read_text())['tools']['alloy']['version']+'-1'
 config['tenant_id']='test-customer'
+config['application_odoo_uid']=1000
+config['application_odoo_gid']=1001
 config['loki_url']='https://logs-prod-001.grafana.net/loki/api/v1/push'
 config.update(slug='test-odoo',name='test-odoo-dev',environment='dev',hostname='odoo.sample.org',acme_email='ops@sample.org',backup_bucket='test-odoo-dev-backups',odoo_root='/opt/odoo')
 for key in ['DB_PASSWORD','PG_ADMIN_PASSWORD','ODOO_MASTER_PASSWORD','ODOO_ADMIN_PASSWORD','RESTIC_PASSWORD','BACKUP_AWS_ACCESS_KEY_ID','BACKUP_AWS_SECRET_ACCESS_KEY','CF_DNS_API_TOKEN','GRAFANA_CLOUD_LOKI_USER','GRAFANA_CLOUD_LOKI_TOKEN']:

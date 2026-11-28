@@ -18,6 +18,32 @@
       - lookup('env', item) is match('^[a-fA-F0-9]{32,128}$')
   loop: [DB_PASSWORD, PG_ADMIN_PASSWORD, ODOO_MASTER_PASSWORD, ODOO_ADMIN_PASSWORD]
   no_log: true
+- name: Resolve unprivileged runtime identity from the pinned Odoo image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network
+      - none
+      - --entrypoint
+      - /usr/bin/python3
+      - '{{ odoo_image }}'
+      - -c
+      - 'import json, os; print(json.dumps({"uid": os.getuid(), "gid": os.getgid()}))'
+  register: application_odoo_identity
+  changed_when: false
+- name: Record image-specific Odoo identity
+  ansible.builtin.set_fact:
+    application_odoo_uid: '{{ (application_odoo_identity.stdout | from_json).uid | int }}'
+    application_odoo_gid: '{{ (application_odoo_identity.stdout | from_json).gid | int }}'
+- name: Reject privileged or invalid image runtime identities
+  ansible.builtin.assert:
+    that:
+      - application_odoo_uid | int > 0
+      - application_odoo_gid | int > 0
+      - application_odoo_uid | int < 65535
+      - application_odoo_gid | int < 65535
 - name: Create protected deployment directories
   ansible.builtin.file:
     path: '{{ application_root }}/{{ item }}'
@@ -28,12 +54,12 @@
   ansible.builtin.file:
     path: '{{ application_root }}/{{ item }}'
     state: directory
-    owner: '101'
-    group: '101'
+    owner: '{{ application_odoo_uid | string }}'
+    group: '{{ application_odoo_gid | string }}'
     mode: '0750'
   loop: [data, addons]
 - name: Permit Odoo to traverse deployment root
-  ansible.builtin.command: 'setfacl -m u:101:--x {{ application_root }}'
+  ansible.builtin.command: 'setfacl -m u:{{ application_odoo_uid }}:--x {{ application_root }}'
   changed_when: false
 - name: Render secrets and runtime configuration
   ansible.builtin.template:
@@ -41,9 +67,9 @@
     dest: '{{ application_root }}/{{ item.dest }}'
     mode: '{{ item.mode }}'
     owner: '{{ item.owner | default("root") }}'
-    group: '{{ item.owner | default("root") }}'
+    group: '{{ item.group | default(item.owner | default("root")) }}'
   loop:
-    - {src: odoo.conf.j2, dest: config/odoo.conf, mode: '0600', owner: '101'}
+    - {src: odoo.conf.j2, dest: config/odoo.conf, mode: '0600', owner: '{{ application_odoo_uid | string }}', group: '{{ application_odoo_gid | string }}'}
     - {src: admin-password.j2, dest: secrets/pg_admin_password, mode: '0600'}
     - {src: backup.env.j2, dest: secrets/backup.env, mode: '0600'}
     - {src: cloudflare.ini.j2, dest: secrets/cloudflare.ini, mode: '0600'}
