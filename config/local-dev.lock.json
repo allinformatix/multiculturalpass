@@ -1,0 +1,15 @@
+{
+  "modules_repository": "https://github.com/allinformatix/multiculturalpass-modules.git",
+  "modules_series": "18.0",
+  "modules_commit": "e57c459b0b05defce449f6151777fde64c1acec5",
+  "addons": [
+    "allinformatix_branding",
+    "mcp_branding"
+  ],
+  "images": {
+    "odoo": "odoo:18.0@sha256:0bd79cf07f59105c5697667c2241b86447e99c6adb036200df0e4e295785bdf3",
+    "postgres": "postgres:16.13@sha256:5d143123fdf80462d1778cd4f24b9f7ca13c87174bca19141fb194c5a1ebca59",
+    "nginx": "nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236",
+    "mailpit": "axllent/mailpit:v1.27.10@sha256:b1f1be18af530d939a11ee8820b379e0c88eeec204d904bfad68862adced3a5a"
+  }
+}
